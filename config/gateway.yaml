@@ -1,0 +1,14 @@
+version: 1
+host: 127.0.0.1
+port: 8765
+database: data/agentfence.sqlite3
+max_arguments_bytes: 32768
+max_result_bytes: 131072
+upstreams:
+- id: demo
+  command: /home/naresh/Desktop/Vartika/.venv/bin/python
+  args:
+  - -m
+  - agentfence.sample_server
+  cwd: .
+  env: {}

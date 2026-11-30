@@ -1,0 +1,23 @@
+version: 2
+rules:
+- id: allow-demo-echo
+  name: Allow demo echo
+  upstream: demo
+  tool: echo
+  action: allow
+  conditions: []
+- id: allow-demo-note-prefix
+  name: Allow demo-prefixed notes
+  upstream: demo
+  tool: write_note
+  action: allow
+  conditions:
+  - path: name
+    operator: starts_with
+    value: agentfence-demo-
+- id: block-demo-delete
+  name: Block demo note deletion
+  upstream: demo
+  tool: delete_note
+  action: block
+  conditions: []

@@ -1,0 +1,590 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Vartika / AgentFence — Complete Project Analysis</title>
+<script src="https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.min.js"></script>
+<script>mermaid.initialize({startOnLoad:true, theme:'dark'});</script>
+<style>
+  :root { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #111318;
+    color: #e2e4e8;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-size: 16px;
+    line-height: 1.65;
+    -webkit-font-smoothing: antialiased;
+  }
+  .container {
+    max-width: 960px;
+    margin: 0 auto;
+    padding: 40px 32px 80px;
+  }
+  h1 { font-size: 2.2rem; margin: 0 0 8px; color: #fff; letter-spacing: -0.02em; }
+  h2 { font-size: 1.5rem; margin: 48px 0 16px; color: #fff; border-bottom: 1px solid #2a2d35; padding-bottom: 8px; }
+  h3 { font-size: 1.15rem; margin: 32px 0 12px; color: #ddd; }
+  h4 { font-size: 1rem; margin: 24px 0 8px; color: #ccc; }
+  p { margin: 0 0 14px; max-width: 72ch; }
+  a { color: #7db8f0; text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  hr { border: none; border-top: 1px solid #2a2d35; margin: 40px 0; }
+  code {
+    font-family: "JetBrains Mono", "Fira Code", "Cascadia Code", Menlo, Consolas, monospace;
+    font-size: 0.88em;
+    background: #1c1f26;
+    padding: 2px 6px;
+    border-radius: 4px;
+    color: #a8c8f0;
+  }
+  pre {
+    background: #1a1d24;
+    border: 1px solid #2a2d35;
+    border-radius: 8px;
+    padding: 16px 20px;
+    overflow-x: auto;
+    font-size: 0.85rem;
+    line-height: 1.5;
+  }
+  pre code { background: none; padding: 0; color: #c8d0dc; }
+  blockquote {
+    margin: 16px 0;
+    padding: 12px 20px;
+    border-left: 4px solid #f0a050;
+    background: #1e1c14;
+    border-radius: 0 6px 6px 0;
+    color: #e8d8b8;
+  }
+  blockquote strong { color: #f0a050; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 16px 0 24px;
+    font-size: 0.92rem;
+  }
+  th, td {
+    padding: 10px 14px;
+    border: 1px solid #2a2d35;
+    text-align: left;
+    vertical-align: top;
+  }
+  th {
+    background: #1a1d24;
+    color: #9aa0aa;
+    font-weight: 600;
+    font-size: 0.82rem;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+  }
+  td { background: #14161c; }
+  tr:hover td { background: #181b22; }
+  ul, ol { padding-left: 24px; margin: 8px 0 16px; }
+  li { margin: 4px 0; }
+  .star { color: #f0c040; }
+  .mermaid {
+    margin: 24px 0;
+    text-align: center;
+  }
+  .callout {
+    margin: 20px 0;
+    padding: 14px 20px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+  }
+  .callout-important {
+    background: #1e1814;
+    border: 1px solid #804020;
+    color: #e8c8a0;
+  }
+  .badge {
+    display: inline-block;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-size: 0.78rem;
+    font-weight: 600;
+  }
+  .badge-allow { background: #1a2e1a; color: #60c060; border: 1px solid #2a4a2a; }
+  .badge-block { background: #2e1a1a; color: #e06060; border: 1px solid #4a2a2a; }
+  @media (max-width: 600px) {
+    .container { padding: 24px 16px 60px; }
+    h1 { font-size: 1.6rem; }
+    table { font-size: 0.82rem; }
+    th, td { padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+<div class="container">
+
+<h1>Vartika / AgentFence — Complete Project Analysis</h1>
+
+<div class="callout callout-important">
+  <strong>⚠ IMPORTANT:</strong> This analysis is based on reading <strong>every source file</strong> in the project, not the README.
+</div>
+
+<h2>What This Project Is</h2>
+<p><strong>AgentFence</strong> is a <strong>local, application-level firewall for AI agents</strong> that use the <a href="https://modelcontextprotocol.io/">Model Context Protocol (MCP)</a>. It sits as a <strong>man-in-the-middle proxy</strong> between an MCP host (like an AI agent/desktop app) and a configured MCP server, enforcing operator-defined allow/block rules before any tool call reaches the upstream.</p>
+<p>Think of it as <strong>iptables, but for AI tool calls</strong> — every call an AI makes to an MCP tool passes through AgentFence's rule engine before it can execute.</p>
+
+<hr>
+
+<h2>Architecture Overview</h2>
+
+<div class="mermaid">
+flowchart LR
+    subgraph Agent Side
+        A["AI Agent / MCP Host"]
+    end
+    subgraph AgentFence Gateway
+        GW["Starlette + MCP Server<br/>(Streamable HTTP on 127.0.0.1:8765)"]
+        RE["Rule Engine<br/>(PolicySnapshot)"]
+        SF["Security Filters<br/>(size, secrets, traversal)"]
+        AL["SQLite Audit Log<br/>(hash-chained, WAL mode)"]
+        DB["Dashboard<br/>(password-protected HTML UI)"]
+    end
+    subgraph Upstream
+        CL["MCP STDIO Client"]
+        UP["Configured MCP Server<br/>(child process)"]
+    end
+
+    A <-->|"Streamable HTTP<br/>POST /mcp"| GW
+    GW --> RE
+    RE -->|"blocked"| AL
+    RE -->|"allowed"| SF
+    SF -->|"blocked"| AL
+    SF -->|"passed"| CL
+    CL <-->|"STDIO JSON-RPC"| UP
+    GW --> AL
+    DB -->|"add/edit/remove rules"| RE
+</div>
+
+<hr>
+
+<h2>File-by-File Breakdown</h2>
+
+<h3>1. <code>pyproject.toml</code> — Package Definition</h3>
+<ul>
+  <li><strong>Package name:</strong> <code>agentfence</code>, version <code>0.2.0</code></li>
+  <li><strong>Python:</strong> ≥ 3.11</li>
+  <li><strong>Key dependencies:</strong>
+    <ul>
+      <li><code>mcp==2.3.0</code> — MCP Python SDK (the core protocol library)</li>
+      <li><code>jsonschema</code> — validates tool arguments against JSON Schema</li>
+      <li><code>pydantic</code> — strict config/model validation</li>
+      <li><code>PyYAML</code> — reads YAML config files</li>
+      <li><code>uvicorn</code> — ASGI server to serve the HTTP endpoint</li>
+    </ul>
+  </li>
+  <li><strong>CLI entry point:</strong> <code>agentfence</code> → <code>agentfence.cli:main</code></li>
+  <li><strong>Packages CSS files</strong> alongside Python code (<code>*.css</code> in <code>package-data</code>)</li>
+</ul>
+
+<h3>2. <code>src/agentfence/__init__.py</code> — Package Root</h3>
+<p>Just a version string: <code>__version__ = "0.2.0"</code>. Nothing else.</p>
+
+<hr>
+
+<h3>3. <code>src/agentfence/config.py</code> — Configuration &amp; Rule Engine <span class="star">⭐</span></h3>
+<p>(350 lines) — This is the <strong>brain of the rule evaluation system</strong>. Contains:</p>
+
+<h4>Pydantic Models (all <code>extra="forbid"</code>, <code>strict=True</code>)</h4>
+
+<table>
+  <thead><tr><th>Model</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>UpstreamConfig</code></td><td>Defines one MCP server process: command, args, cwd, env. IDs are <code>[A-Za-z0-9_-]+</code>, command can't have NUL bytes, env keys must be valid identifiers.</td></tr>
+    <tr><td><code>GatewayConfig</code></td><td>Top-level config: version=1, host locked to <code>127.0.0.1</code>, port 1024–65535, max argument/result sizes, exactly 1 upstream (MVP limit).</td></tr>
+    <tr><td><code>ArgumentCondition</code></td><td>A single condition on a rule: path (dot-separated, max 24 levels), operator, and optional value. Validates that <code>path_under</code> uses absolute paths, <code>exists</code>/<code>missing</code> have no value, <code>equals</code> uses scalars only.</td></tr>
+    <tr><td><code>PolicyRule</code></td><td>One firewall rule: id, name, upstream, tool, action (<code>allow</code>/<code>block</code>), up to 4 conditions, optional JSON Schema guard.</td></tr>
+    <tr><td><code>PolicyFile</code></td><td>The whole policy: version=2, up to 1000 rules, unique IDs enforced.</td></tr>
+  </tbody>
+</table>
+
+<h4>Rule Evaluation Logic</h4>
+<ul>
+  <li><strong><code>_lookup_argument(arguments, path)</code></strong> — Walks a JSON object using dot notation (e.g., <code>file.path</code> or <code>items.0.name</code>). Returns <code>(found, value)</code>.</li>
+  <li><strong><code>_strict_equal(actual, expected)</code></strong> — Type-strict equality: <code>true ≠ 1</code>, <code>1 ≠ "1"</code>.</li>
+  <li><strong><code>_condition_matches(condition, arguments, base_directory)</code></strong> — Evaluates one condition:
+    <ul>
+      <li><code>exists</code> / <code>missing</code> — check if the path exists in the arguments</li>
+      <li><code>equals</code> / <code>not_equals</code> — strict scalar comparison</li>
+      <li><code>contains</code> — substring for strings, element membership for lists</li>
+      <li><code>starts_with</code> / <code>ends_with</code> — string prefix/suffix</li>
+      <li><code>path_under</code> — resolves a filesystem path and checks it's under a directory</li>
+    </ul>
+  </li>
+</ul>
+
+<h4><code>PolicySnapshot</code> — The runtime policy evaluator</h4>
+<ul>
+  <li>Indexes rules by <code>(upstream, tool)</code> tuple for fast lookup</li>
+  <li><strong><code>decide(upstream, tool, arguments)</code></strong> — The core decision function:
+    <ol>
+      <li>Get all matching rules (conditions + optional JSON Schema all match)</li>
+      <li>If <strong>any</strong> match is <code>block</code> → <span class="badge badge-block">BLOCKED</span> (block wins)</li>
+      <li>If <strong>any</strong> match is <code>allow</code> → <span class="badge badge-allow">ALLOWED</span></li>
+      <li>Otherwise → <span class="badge badge-block">BLOCKED by default</span> (fail-closed)</li>
+    </ol>
+  </li>
+  <li><strong><code>can_allow_tool(upstream, tool)</code></strong> — Determines if a tool should even be published: returns <code>True</code> if there's at least one allow rule and no unconditional block.</li>
+  <li><strong><code>matching_rules()</code></strong> — Evaluates all conditions (ANDed within a rule) + optional per-rule JSON Schema.</li>
+</ul>
+
+<h4>Policy Migration (<code>_migrate_v1_policy</code>)</h4>
+<p>Converts old v1 format: old <code>deny</code>/<code>ask</code> become <code>block</code>, old default is discarded (everything blocks by default).</p>
+
+<hr>
+
+<h3>4. <code>src/agentfence/gateway.py</code> — MCP Gateway Core <span class="star">⭐</span></h3>
+<p>(403 lines) — The <strong>central gateway</strong> that ties everything together.</p>
+
+<h4><code>RuntimeSlot</code></h4>
+<p>A simple holder for the currently running <code>Runtime</code> instance. Shared between the gateway and dashboard.</p>
+
+<h4><code>GatewayService</code> — The main service class</h4>
+
+<p><strong>Tool Listing (<code>visible_tools</code>):</strong></p>
+<ol>
+  <li>Iterates all upstreams → lists their tools</li>
+  <li>Filters out tools that <code>can_allow_tool()</code> returns <code>False</code> for</li>
+  <li>Validates each tool's input schema is well-formed</li>
+  <li>Checks schema fingerprint against the audit DB:
+    <ul>
+      <li><code>enrolled</code> — first time seeing this schema, auto-approved</li>
+      <li><code>drift</code> — schema changed since last approval → <strong>quarantined</strong> (hidden until operator reviews)</li>
+      <li><code>approved</code> — schema matches the trusted fingerprint</li>
+    </ul>
+  </li>
+  <li>Renames tools to <code>{upstream_id}__{tool_name}</code> (double underscore) for the external MCP namespace</li>
+</ol>
+
+<p><strong>Tool Calling (<code>on_call_tool</code>) — the hot path:</strong></p>
+<ol>
+  <li><strong>Parse external name</strong> — splits <code>demo__echo</code> → upstream=<code>demo</code>, tool=<code>echo</code></li>
+  <li><strong>Validate arguments</strong> — must be a dict, must be JSON-serializable</li>
+  <li><strong>First policy check</strong> — <code>policy.decide()</code> evaluates rules against arguments</li>
+  <li><strong>Fetch upstream tool</strong> — verifies the tool still exists upstream</li>
+  <li><strong>Security scan</strong> — <code>scan_arguments()</code> checks size, nesting depth, secrets, dangerous commands, path traversal</li>
+  <li><strong>Schema validation</strong> — validates arguments against the upstream's declared JSON Schema</li>
+  <li><strong>Schema drift check</strong> — re-checks the schema fingerprint hasn't drifted</li>
+  <li><strong>Second policy check</strong> — re-evaluates rules immediately before forwarding (catches race with dashboard edits)</li>
+  <li><strong>Audit authorization</strong> — records the allow decision before the side effect</li>
+  <li><strong>Forward to upstream</strong> — <code>runtime.call_tool()</code> sends the actual call</li>
+  <li><strong>Scan result</strong> — checks response size and for leaked secrets</li>
+  <li><strong>Audit result</strong> — records the outcome (but NOT the full result content)</li>
+</ol>
+
+<p>Every blocked or failed step produces an audit event. A cancelled call gets <code>ambiguous_cancelled</code> status.</p>
+
+<h4><code>build_gateway()</code></h4>
+<p>Constructs the Starlette ASGI app: wires up MCP server, manages upstream lifecycle, exposes <code>/mcp</code> as Streamable HTTP, injects dashboard routes.</p>
+
+<hr>
+
+<h3>5. <code>src/agentfence/upstream.py</code> — MCP Client Manager</h3>
+<p>(120 lines)</p>
+
+<h4><code>ToolDescription</code> (frozen dataclass)</h4>
+<p>Holds metadata about one upstream tool: name, external name (<code>upstream__tool</code>), description, input schema, and a SHA-256 of the tool contract (name + description + schema).</p>
+
+<h4><code>Runtime</code> — Owns the child MCP server processes</h4>
+<ul>
+  <li><strong><code>run()</code></strong> — async context manager that starts MCP STDIO clients for each upstream using <code>AsyncExitStack</code>. Cleans up on exit.</li>
+  <li><strong><code>list_upstream_tools(upstream_id)</code></strong> — Paginates through the upstream's tool list (max 20 pages, 128-tool hard limit). Computes a SHA-256 fingerprint of each tool's contract for drift detection.</li>
+  <li><strong><code>get_tool()</code></strong> — Finds one tool by name (re-lists each time for freshness).</li>
+  <li><strong><code>call_tool()</code></strong> — Forwards a call to the upstream MCP client with a 60-second timeout.</li>
+  <li><strong><code>upstream_config()</code></strong> — Looks up the <code>UpstreamConfig</code> by ID.</li>
+</ul>
+
+<hr>
+
+<h3>6. <code>src/agentfence/security.py</code> — Security Filters</h3>
+<p>(108 lines)</p>
+
+<h4>Pattern-based threat detection</h4>
+
+<p><strong>Secret patterns detected:</strong></p>
+<ul>
+  <li>PEM private keys (<code>-----BEGIN ... PRIVATE KEY-----</code>)</li>
+  <li>AWS access keys (<code>AKIA...</code>)</li>
+  <li>GitHub tokens (<code>ghp_</code>, <code>gho_</code>, <code>ghs_</code>, etc.)</li>
+  <li>OpenAI API keys (<code>sk-...</code>)</li>
+  <li>Slack tokens (<code>xoxb-</code>, <code>xoxp-</code>, etc.)</li>
+</ul>
+
+<p><strong>Dangerous command patterns:</strong></p>
+<ul>
+  <li><code>rm -rf /</code> or <code>rm -rf ~</code></li>
+  <li><code>mkfs</code>, <code>shutdown</code>, <code>reboot</code>, <code>poweroff</code></li>
+  <li><code>curl ... | sh</code> / <code>wget ... | bash</code> (pipe-to-shell)</li>
+</ul>
+
+<p><strong>Path traversal:</strong> <code>../</code> sequences</p>
+
+<h4>Core functions</h4>
+<ul>
+  <li><strong><code>scan_arguments(arguments, max_bytes)</code></strong> — Serializes to JSON, checks size limit, then walks every string in the argument tree checking all patterns. Also enforces max nesting depth (24) and max object properties (2048).</li>
+  <li><strong><code>validate_schema(value, schema)</code></strong> — Uses <code>jsonschema</code> to validate arguments against the tool's declared input schema.</li>
+  <li><strong><code>scan_result(result, max_bytes)</code></strong> — Same as scan_arguments but for the response (only checks size + secrets, not dangerous commands).</li>
+  <li><strong><code>sha256_json(value)</code></strong> — Canonical JSON → SHA-256 digest.</li>
+</ul>
+
+<hr>
+
+<h3>7. <code>src/agentfence/audit.py</code> — Audit Log System</h3>
+<p>(229 lines)</p>
+
+<h4>SQLite Schema</h4>
+
+<p><strong><code>audit_events</code> table</strong> — Append-only, hash-chained:</p>
+<table>
+  <thead><tr><th>Column</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>seq</code></td><td>Auto-incrementing sequence</td></tr>
+    <tr><td><code>created_at</code></td><td>ISO 8601 UTC timestamp</td></tr>
+    <tr><td><code>event_type</code></td><td><code>tool_call</code>, <code>tool_result</code>, <code>tool_schema</code>, <code>policy_rule</code></td></tr>
+    <tr><td><code>upstream</code></td><td>Which upstream</td></tr>
+    <tr><td><code>tool</code></td><td>Which tool</td></tr>
+    <tr><td><code>outcome</code></td><td><code>authorized</code>, <code>blocked</code>, <code>returned</code>, <code>tool_error</code>, <code>ambiguous_cancelled</code>, etc.</td></tr>
+    <tr><td><code>detail</code></td><td>Human-readable reason (max 240 chars)</td></tr>
+    <tr><td><code>arguments_sha256</code></td><td>Digest of arguments (NOT the full args)</td></tr>
+    <tr><td><code>previous_hash</code></td><td>SHA-256 of the preceding event's record</td></tr>
+    <tr><td><code>event_hash</code></td><td>SHA-256 of this event's record (including <code>previous_hash</code>)</td></tr>
+  </tbody>
+</table>
+
+<p><strong>Tamper evidence:</strong> Each event's hash includes the previous event's hash → a blockchain-style chain. SQLite triggers prevent UPDATE and DELETE.</p>
+
+<p><strong><code>tool_schemas</code> table</strong> — Tracks schema fingerprints:</p>
+<table>
+  <thead><tr><th>Column</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>upstream, tool</code></td><td>Primary key</td></tr>
+    <tr><td><code>schema_sha256</code></td><td>Current trusted fingerprint</td></tr>
+    <tr><td><code>status</code></td><td><code>approved</code> or <code>drift</code></td></tr>
+  </tbody>
+</table>
+
+<h4>Key methods</h4>
+<ul>
+  <li><strong><code>append_event()</code></strong> — <code>BEGIN IMMEDIATE</code> transaction, computes hash chain, inserts</li>
+  <li><strong><code>observe_tool_schema()</code></strong> — Returns <code>enrolled</code> (first time), <code>drift</code> (changed), or <code>approved</code>/<code>drift</code> (existing status)</li>
+  <li><strong><code>trust_tool_schema()</code></strong> — Operator approves a drifted schema</li>
+  <li><strong><code>verify_chain()</code></strong> — Walks all events, recomputes every hash, verifies the chain is intact</li>
+  <li><strong>Security:</strong> Directory must be mode 0700, DB file is mode 0600, WAL/SHM files are chmod'd</li>
+</ul>
+
+<hr>
+
+<h3>8. <code>src/agentfence/dashboard.py</code> — Operator Web UI</h3>
+<p>(943 lines — the largest file)</p>
+<p>A <strong>server-rendered HTML dashboard</strong> using Starlette. No JavaScript frameworks — pure server-side rendering with inline CSS.</p>
+
+<h4>Authentication</h4>
+<ul>
+  <li>HMAC-signed session cookies (<code>agentfence_session</code>)</li>
+  <li>Session payload: <code>{csrf, exp}</code> → base64-urlsafe + HMAC-SHA256 signature</li>
+  <li>8-hour session lifetime</li>
+  <li>Rate limiting: 5 failed login attempts per IP per minute</li>
+  <li>CSRF tokens on every mutating form</li>
+  <li>Same-origin validation via <code>Origin</code>, <code>Referer</code>, or <code>Sec-Fetch-*</code> headers</li>
+</ul>
+
+<h4>Routes</h4>
+<table>
+  <thead><tr><th>Route</th><th>Method</th><th>Function</th></tr></thead>
+  <tbody>
+    <tr><td><code>/</code></td><td>GET</td><td><code>home()</code> — Main dashboard with all sections</td></tr>
+    <tr><td><code>/login</code></td><td>GET</td><td><code>login_page()</code> — Password form</td></tr>
+    <tr><td><code>/login</code></td><td>POST</td><td><code>login()</code> — Authenticate</td></tr>
+    <tr><td><code>/logout</code></td><td>POST</td><td><code>logout()</code> — Clear session</td></tr>
+    <tr><td><code>/rules/save</code></td><td>POST</td><td><code>save_rule()</code> — Add or edit a rule</td></tr>
+    <tr><td><code>/rules/delete</code></td><td>POST</td><td><code>delete_rule()</code> — Remove a rule</td></tr>
+    <tr><td><code>/demo/call</code></td><td>POST</td><td><code>run_demo()</code> — Execute a demo scenario</td></tr>
+    <tr><td><code>/schemas/trust</code></td><td>POST</td><td><code>trust_schema()</code> — Approve a drifted schema</td></tr>
+  </tbody>
+</table>
+
+<h4>Dashboard Sections</h4>
+<ol>
+  <li><strong>Overview</strong> — Gateway status, connected upstreams, tools with allow rules, active rule count</li>
+  <li><strong>Firewall Rules</strong> — Table of all rules with edit/remove buttons + rule editor form (supports up to 4 conditions per rule + advanced JSON Schema)</li>
+  <li><strong>Live Demo</strong> — 4 scenarios: allowed echo, scoped note write, unmatched write (default block), explicit block</li>
+  <li><strong>Schema Registry</strong> — Shows tool schema status (approved/drift), lets operator inspect and trust new schemas</li>
+  <li><strong>Audit Trail</strong> — Latest 40 events from the hash-chained audit log</li>
+</ol>
+
+<h4>Security headers</h4>
+<p>Every response gets: <code>X-Content-Type-Options: nosniff</code>, <code>Referrer-Policy: same-origin</code>, <code>Cache-Control: no-store</code>, strict <code>Content-Security-Policy</code>.</p>
+
+<h4>Policy file writes</h4>
+<p>Uses atomic write: <code>mkstemp</code> → write → <code>fsync</code> → <code>os.replace()</code>. Prevents corruption on crash.</p>
+
+<hr>
+
+<h3>9. <code>src/agentfence/sample_server.py</code> — Demo MCP Server</h3>
+<p>(115 lines) — A minimal MCP server that runs as a <strong>STDIO child process</strong>. Provides 3 tools:</p>
+
+<table>
+  <thead><tr><th>Tool</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>echo</code></td><td>Returns the input message (harmless test)</td></tr>
+    <tr><td><code>write_note</code></td><td>Creates/replaces a <code>.txt</code> file in <code>data/demo-notes/</code> (name validated: <code>[A-Za-z0-9_-]{1,48}</code>)</td></tr>
+    <tr><td><code>delete_note</code></td><td>Deletes a note file</td></tr>
+  </tbody>
+</table>
+
+<p>All tool schemas use <code>additionalProperties: false</code> for strict validation.</p>
+
+<hr>
+
+<h3>10. <code>src/agentfence/cli.py</code> — CLI Entry Point</h3>
+<p>(195 lines) — Three subcommands:</p>
+
+<table>
+  <thead><tr><th>Command</th><th>What it does</th></tr></thead>
+  <tbody>
+    <tr><td><code>agentfence init</code></td><td>Creates <code>config/gateway.yaml</code>, <code>config/policy.yaml</code>, <code>data/</code> dir, and <code>.env</code> with auto-generated operator password + session secret. All files are mode-0600/0700.</td></tr>
+    <tr><td><code>agentfence serve</code></td><td>Loads <code>.env</code>, validates password (≥7 chars) and secret (≥32 bytes), loads configs, verifies audit chain integrity, builds gateway + dashboard, runs Uvicorn on loopback.</td></tr>
+    <tr><td><code>agentfence verify-audit</code></td><td>Reads the SQLite DB and verifies every hash in the audit chain.</td></tr>
+  </tbody>
+</table>
+
+<h4><code>.env</code> handling</h4>
+<p>Custom <code>_load_dotenv()</code> — only sets <code>AGENTFENCE_*</code> vars that aren't already in the environment. Strips quotes. Forces file to mode 0600.</p>
+
+<hr>
+
+<h3>11. Config Files</h3>
+
+<h4><code>config/gateway.yaml</code></h4>
+<pre><code>version: 1
+host: 127.0.0.1
+port: 8765
+database: data/agentfence.sqlite3
+max_arguments_bytes: 32768    # 32KB max per tool call
+max_result_bytes: 131072      # 128KB max per tool result
+upstreams:
+  - id: demo
+    command: .venv/bin/python
+    args: [-m, agentfence.sample_server]
+    cwd: .</code></pre>
+
+<h4><code>config/policy.yaml</code></h4>
+<p>Three starter rules:</p>
+<ol>
+  <li><span class="badge badge-allow">Allow</span> <code>demo/echo</code> — unconditional</li>
+  <li><span class="badge badge-allow">Allow</span> <code>demo/write_note</code> — only if <code>name</code> starts with <code>agentfence-demo-</code></li>
+  <li><span class="badge badge-block">Block</span> <code>demo/delete_note</code> — unconditional</li>
+</ol>
+
+<hr>
+
+<h3>12. CSS Files</h3>
+<table>
+  <thead><tr><th>File</th><th>Purpose</th></tr></thead>
+  <tbody>
+    <tr><td><code>tokens.css</code></td><td>Design tokens: spacing scale, typography, colors (dark theme with oklch), animation timings, z-index layers. Uses "Host Grotesk" + "Atkinson Hyperlegible Mono" fonts.</td></tr>
+    <tr><td><code>base.css</code></td><td>Reset + base typography, responsive breakpoints, dark mode, reduced-motion support, duotone image filter system.</td></tr>
+    <tr><td><code>dashboard.css</code></td><td>Full dashboard UI: topbar, rule editor, condition rows, tables, pills (allow/deny badges), login card, schema review, responsive layouts down to 320px. Imports tokens + base via <code>@import</code>.</td></tr>
+  </tbody>
+</table>
+
+<p>The CSS is inlined into every HTML response at runtime (no external stylesheets).</p>
+
+<hr>
+
+<h2>Request Flow in Detail</h2>
+
+<div class="mermaid">
+sequenceDiagram
+    participant Agent as AI Agent
+    participant GW as AgentFence Gateway
+    participant Policy as Rule Engine
+    participant Security as Security Filters
+    participant Schema as Schema Validator
+    participant Audit as Audit Log (SQLite)
+    participant Up as Upstream MCP Server
+
+    Agent->>GW: POST /mcp (CallTool: demo__echo)
+    GW->>GW: Split name → upstream=demo, tool=echo
+    GW->>Policy: decide(demo, echo, args)
+    Policy->>Policy: Find matching rules, evaluate conditions
+    alt Block rule matches or no allow rule
+        Policy-->>GW: BLOCK
+        GW->>Audit: Record blocked event
+        GW-->>Agent: Error: blocked by rule
+    else Allow rule matches
+        Policy-->>GW: ALLOW (rule_id)
+        GW->>Up: Fetch tool metadata
+        GW->>Security: scan_arguments(args, 32KB)
+        alt Secret/traversal/command detected
+            Security-->>GW: Issue found
+            GW->>Audit: Record blocked event
+            GW-->>Agent: Error: security filter
+        end
+        GW->>Schema: validate(args, tool.inputSchema)
+        GW->>GW: Check schema drift status
+        GW->>Policy: RE-EVALUATE (catch dashboard edits)
+        GW->>Audit: Record authorized event
+        GW->>Up: call_tool(echo, args)
+        Up-->>GW: Result
+        GW->>Security: scan_result(result, 128KB)
+        GW->>Audit: Record result event
+        GW-->>Agent: Tool result
+    end
+</div>
+
+<hr>
+
+<h2>Key Design Decisions</h2>
+<ol>
+  <li><strong>Fail-closed by default</strong> — If no rule matches, the call is blocked. If the policy file can't load, everything is blocked.</li>
+  <li><strong>Block wins</strong> — A matching block rule always overrides matching allow rules.</li>
+  <li><strong>No per-call approval</strong> — This is a standing-rule firewall, not an approval queue. The old approval system was removed (table dropped on init).</li>
+  <li><strong>Double policy check</strong> — Rules are evaluated twice: once at the start and once just before forwarding. This handles race conditions with concurrent dashboard edits.</li>
+  <li><strong>Schema quarantine</strong> — If an upstream changes its tool schema, the tool is blocked until the operator manually approves the new schema.</li>
+  <li><strong>Audit before effect</strong> — The authorization is logged before the upstream call executes. If the audit write fails, the call is never sent.</li>
+  <li><strong>Loopback only</strong> — Hard-coded to <code>127.0.0.1</code>. No remote access by design.</li>
+  <li><strong>Atomic policy writes</strong> — Dashboard policy changes use <code>mkstemp</code> + <code>fsync</code> + <code>os.replace()</code> to prevent corruption.</li>
+  <li><strong>Hash-chained audit</strong> — Each audit event includes the hash of the previous event. Tamper-evident but not immutable (a local admin could recompute the chain).</li>
+</ol>
+
+<hr>
+
+<h2>Current Limitations</h2>
+<ul>
+  <li><strong>Single upstream only</strong> — <code>max_length=1</code> on the upstreams list</li>
+  <li><strong>128-tool limit</strong> per upstream</li>
+  <li><strong>No tests</strong> — No test files found in the project</li>
+  <li><strong>No CI/CD</strong> — No GitHub Actions, Dockerfile, or Makefile</li>
+  <li><strong>No OAuth/API keys</strong> — Only password auth for the dashboard</li>
+  <li><strong>Not a real sandbox</strong> — The upstream process runs with full OS privileges</li>
+  <li><strong>Heuristic security</strong> — Pattern matching, not a shell parser or comprehensive detector</li>
+  <li><strong>No hot-reload</strong> — Config changes require restarting the server (except policy rules, which are re-read per request)</li>
+</ul>
+
+<hr>
+
+<h2>Tech Stack Summary</h2>
+<table>
+  <thead><tr><th>Layer</th><th>Technology</th></tr></thead>
+  <tbody>
+    <tr><td>Language</td><td>Python 3.11+</td></tr>
+    <tr><td>Protocol</td><td>MCP (Model Context Protocol) SDK 2.3.0</td></tr>
+    <tr><td>Transport (ingress)</td><td>Streamable HTTP via Starlette/Uvicorn</td></tr>
+    <tr><td>Transport (upstream)</td><td>STDIO JSON-RPC</td></tr>
+    <tr><td>Config</td><td>YAML + Pydantic v2 (strict mode)</td></tr>
+    <tr><td>Validation</td><td>jsonschema + regex patterns</td></tr>
+    <tr><td>Storage</td><td>SQLite WAL mode (audit + schema tracking)</td></tr>
+    <tr><td>UI</td><td>Server-rendered HTML (no JS framework)</td></tr>
+    <tr><td>Auth</td><td>HMAC-signed cookies + CSRF tokens</td></tr>
+    <tr><td>Crypto</td><td>SHA-256 hashing (hashlib)</td></tr>
+  </tbody>
+</table>
+
+</div>
+</body>
+</html>

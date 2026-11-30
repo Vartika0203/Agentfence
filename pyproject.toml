@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=75,<82"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "agentfence"
+version = "0.2.0"
+description = "A local rule-based firewall gateway for MCP tools"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "jsonschema>=4.23,<5",
+  "mcp==2.3.0",
+  "pydantic>=2.10,<3",
+  "PyYAML>=6.0.2,<7",
+  "uvicorn[standard]>=0.34,<1",
+]
+
+[project.scripts]
+agentfence = "agentfence.cli:main"
+
+[tool.setuptools]
+package-dir = {"" = "src"}
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+agentfence = ["*.css"]
